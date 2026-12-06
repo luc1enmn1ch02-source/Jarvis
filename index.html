@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  html, body { margin: 0; height: 100%; background: radial-gradient(circle at center, #04121f 0%, #000 70%); overflow: hidden; font-family: 'Courier New', monospace; color: #6fd6ff; }
+  .stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid rgba(111,214,255,0.7); box-shadow: 0 0 20px rgba(111,214,255,0.6), inset 0 0 20px rgba(111,214,255,0.3); }
+  .r1 { width: 220px; height: 220px; border-style: dashed; animation: spin 14s linear infinite; }
+  .r2 { width: 300px; height: 300px; border-width: 4px; border-color: rgba(111,214,255,0.4) transparent rgba(111,214,255,0.4) transparent; animation: spin 9s linear infinite reverse; }
+  .r3 { width: 380px; height: 380px; border-style: dotted; animation: spin 22s linear infinite; }
+  .core { width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, #e8faff 0%, #6fd6ff 45%, rgba(111,214,255,0) 75%); animation: pulse 2.4s ease-in-out infinite; }
+  .label { position: fixed; bottom: 8%; width: 100%; text-align: center; letter-spacing: 0.5em; font-size: 14px; opacity: 0.8; }
+  .clock { position: fixed; top: 6%; width: 100%; text-align: center; font-size: 22px; letter-spacing: 0.3em; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%,100% { transform: scale(0.85); opacity: 0.8; } 50% { transform: scale(1.15); opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="clock" id="clock"></div>
+<div class="stage">
+  <div class="ring r3"></div>
+  <div class="ring r2"></div>
+  <div class="ring r1"></div>
+  <div class="core"></div>
+</div>
+<div class="label">J.A.R.V.I.S. ONLINE</div>
+<script>
+  function tick() { document.getElementById('clock').textContent = new Date().toLocaleTimeString('de-DE'); }
+  tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
