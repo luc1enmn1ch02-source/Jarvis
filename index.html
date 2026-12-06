@@ -1,40 +1,237 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Jarvis">
 <meta name="theme-color" content="#000000">
-<title>J.A.R.V.I.S.</title>
+<title>Jarvis</title>
 <style>
-  html, body { margin: 0; height: 100%; background: radial-gradient(circle at center, #04121f 0%, #000 70%); overflow: hidden; font-family: 'Courier New', monospace; color: #6fd6ff; }
-  .stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  .ring { position: absolute; border-radius: 50%; border: 2px solid rgba(111,214,255,0.7); box-shadow: 0 0 20px rgba(111,214,255,0.6), inset 0 0 20px rgba(111,214,255,0.3); }
-  .r1 { width: 220px; height: 220px; border-style: dashed; animation: spin 14s linear infinite; }
-  .r2 { width: 300px; height: 300px; border-width: 4px; border-color: rgba(111,214,255,0.4) transparent rgba(111,214,255,0.4) transparent; animation: spin 9s linear infinite reverse; }
-  .r3 { width: 380px; height: 380px; border-style: dotted; animation: spin 22s linear infinite; }
-  .core { width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, #e8faff 0%, #6fd6ff 45%, rgba(111,214,255,0) 75%); animation: pulse 2.4s ease-in-out infinite; }
-  .label { position: fixed; bottom: 8%; width: 100%; text-align: center; letter-spacing: 0.5em; font-size: 14px; opacity: 0.8; }
-  .clock { position: fixed; top: 6%; width: 100%; text-align: center; font-size: 22px; letter-spacing: 0.3em; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes pulse { 0%,100% { transform: scale(0.85); opacity: 0.8; } 50% { transform: scale(1.15); opacity: 1; } }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden; position: fixed; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
+  #status { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 70px); text-align: center; font-family: -apple-system, 'Helvetica Neue', sans-serif; font-weight: 200; letter-spacing: 0.35em; font-size: 13px; color: #6fe7ff; text-shadow: 0 0 10px #00cfff; text-transform: uppercase; pointer-events: none; }
+  #bar { position: fixed; left: 15%; right: 15%; bottom: calc(env(safe-area-inset-bottom) + 45px); height: 2px; background: rgba(111,231,255,0.15); border-radius: 2px; overflow: hidden; }
+  #fill { width: 0%; height: 100%; background: #6fe7ff; box-shadow: 0 0 12px #00cfff; }
+  #hint { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 30px); text-align: center; font-family: -apple-system, sans-serif; font-weight: 200; font-size: 11px; letter-spacing: 0.3em; color: rgba(111,231,255,0.5); text-transform: uppercase; pointer-events: none; }
 </style>
 </head>
 <body>
-<div class="clock" id="clock"></div>
-<div class="stage">
-  <div class="ring r3"></div>
-  <div class="ring r2"></div>
-  <div class="ring r1"></div>
-  <div class="core"></div>
-</div>
-<div class="label">J.A.R.V.I.S. ONLINE</div>
+<canvas id="c"></canvas>
+<div id="hint">J.A.R.V.I.S.</div>
+<div id="status">Tippen zum Aktivieren</div>
+<div id="bar"><div id="fill"></div></div>
+
 <script>
-  function tick() { document.getElementById('clock').textContent = new Date().toLocaleTimeString('de-DE'); }
-  tick(); setInterval(tick, 1000);
+// ===== Einstellungen =====
+const INTRO_MS = 5000;
+// Deep Link zur Claude-App. Falls er bei Ihnen nicht öffnet, hier ändern, z. B. auf einen Kurzbefehl: 'shortcuts://run-shortcut?name=Jarvis%20Start'
+const CLAUDE_URL = 'claude://';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const fillEl = document.getElementById('fill');
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ===== Partikel =====
+const N = 420;
+const parts = [];
+function ringPoint(i) {
+  // Zielpositionen: drei konzentrische Ringe plus innerer Kern
+  const cx = W / 2, cy = H * 0.42;
+  const R = Math.min(W, H) * 0.34;
+  const k = i % 4;
+  const a = (i / N) * Math.PI * 2 * 7.13;
+  if (k === 0) return { x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R };
+  if (k === 1) return { x: cx + Math.cos(a) * R * 0.78, y: cy + Math.sin(a) * R * 0.78 };
+  if (k === 2) return { x: cx + Math.cos(a) * R * 0.5, y: cy + Math.sin(a) * R * 0.5 };
+  const r = Math.random() * R * 0.18;
+  return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
+}
+function initParts() {
+  parts.length = 0;
+  for (let i = 0; i < N; i++) {
+    const t = ringPoint(i);
+    const ang = Math.random() * Math.PI * 2;
+    const dist = Math.max(W, H) * (0.6 + Math.random() * 0.6);
+    parts.push({
+      x: W / 2 + Math.cos(ang) * dist,
+      y: H * 0.42 + Math.sin(ang) * dist,
+      tx: t.x, ty: t.y,
+      delay: Math.random() * 0.35,
+      size: 0.8 + Math.random() * 1.6,
+      ring: i % 4
+    });
+  }
+}
+initParts();
+window.addEventListener('resize', () => { initParts(); });
+
+// ===== Audio =====
+let analyser = null, freq = null, audioCtx = null, micOn = false;
+async function startMic() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.8;
+    src.connect(analyser);
+    freq = new Uint8Array(analyser.frequencyBinCount);
+    micOn = true;
+  } catch (e) { micOn = false; }
+}
+function level() {
+  if (!analyser) return 0;
+  analyser.getByteFrequencyData(freq);
+  let s = 0;
+  for (let i = 0; i < freq.length; i++) s += freq[i];
+  return s / freq.length / 255;
+}
+
+// ===== Ablauf =====
+// phase: idle -> intro -> live
+let phase = 'idle', t0 = 0, opened = false, lvl = 0;
+
+function begin() {
+  if (phase !== 'idle') return;
+  phase = 'intro'; t0 = performance.now();
+  statusEl.textContent = 'Systeme werden geladen';
+  startMic();
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+document.body.addEventListener('touchstart', begin, { passive: true });
+document.body.addEventListener('click', begin);
+
+function openClaude() {
+  if (opened) return;
+  opened = true;
+  window.location.href = CLAUDE_URL;
+}
+
+const ease = x => 1 - Math.pow(1 - x, 3);
+
+function draw(now) {
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H * 0.42, R = Math.min(W, H) * 0.34;
+  let p = 0; // Fortschritt 0..1
+  if (phase === 'intro') {
+    p = Math.min((now - t0) / INTRO_MS, 1);
+    fillEl.style.width = (p * 100) + '%';
+    if (p > 0.55 && p < 0.9) statusEl.textContent = 'Kern wird initialisiert';
+    if (p >= 0.9) statusEl.textContent = 'Jarvis online';
+    if (p >= 1) { phase = 'live'; statusEl.textContent = 'Verbinde mit Sprachchat'; setTimeout(openClaude, 350); }
+  } else if (phase === 'live') {
+    p = 1;
+  }
+
+  const raw = level();
+  lvl += (raw - lvl) * 0.2;
+  const pulse = phase === 'live' ? lvl : 0;
+
+  // Partikel
+  const rot = now * 0.00012;
+  for (const q of parts) {
+    let k = phase === 'idle' ? 0 : Math.max(0, Math.min(1, (p - q.delay) / (1 - 0.35)));
+    k = ease(k);
+    let tx = q.tx, ty = q.ty;
+    // Rotation der Ringe um das Zentrum, Ringe gegenläufig
+    const dir = q.ring % 2 === 0 ? 1 : -1;
+    const dx = tx - cx, dy = ty - cy;
+    const c = Math.cos(rot * dir), s = Math.sin(rot * dir);
+    tx = cx + dx * c - dy * s;
+    ty = cy + dx * s + dy * c;
+    // Audio-Ausschlag nach außen
+    const d = Math.hypot(tx - cx, ty - cy) || 1;
+    const push = 1 + pulse * 0.45 * (0.4 + q.ring * 0.2);
+    tx = cx + (tx - cx) * push;
+    ty = cy + (ty - cy) * push;
+
+    if (phase === 'idle') {
+      // Schwebende Funken
+      q.x += (Math.random() - 0.5) * 0.4;
+      q.y += (Math.random() - 0.5) * 0.4;
+    } else {
+      q.x += (tx - q.x) * (0.04 + k * 0.1);
+      q.y += (ty - q.y) * (0.04 + k * 0.1);
+    }
+    const a = phase === 'idle' ? 0.25 : 0.35 + k * 0.65;
+    ctx.beginPath();
+    ctx.fillStyle = 'rgba(111,231,255,' + a + ')';
+    ctx.arc(q.x, q.y, q.size * (1 + pulse * 1.5), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Ringe, bauen sich mit dem Fortschritt auf
+  const ringP = phase === 'idle' ? 0 : Math.max(0, (p - 0.4) / 0.6);
+  ctx.lineWidth = 1.2;
+  [1, 0.78, 0.5].forEach((f, i) => {
+    const rp = Math.max(0, Math.min(1, ringP * 1.6 - i * 0.35));
+    if (rp <= 0) return;
+    ctx.strokeStyle = 'rgba(111,231,255,' + (0.25 + rp * 0.5) + ')';
+    ctx.shadowColor = '#00cfff'; ctx.shadowBlur = 12;
+    ctx.beginPath();
+    const start = now * 0.0004 * (i % 2 ? -1 : 1);
+    ctx.arc(cx, cy, R * f * (1 + pulse * 0.25), start, start + Math.PI * 2 * rp);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  });
+
+  // Kern, leuchtet auf und reagiert auf Audio
+  if (phase !== 'idle') {
+    const coreA = Math.max(0, (p - 0.6) / 0.4);
+    const cr = R * (0.12 + pulse * 0.25) * (0.6 + coreA * 0.4);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr * 2.2);
+    g.addColorStop(0, 'rgba(255,255,255,' + coreA + ')');
+    g.addColorStop(0.3, 'rgba(111,231,255,' + coreA * 0.8 + ')');
+    g.addColorStop(1, 'rgba(0,160,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, cr * 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Equalizer-Balken unten, nur wenn live
+  if (phase === 'live' && analyser) {
+    const bars = 32, bw = (W * 0.7) / bars, base = H * 0.78;
+    for (let i = 0; i < bars; i++) {
+      const v = freq[Math.floor(i * freq.length / bars / 1.6)] / 255;
+      const h = 4 + v * H * 0.12;
+      ctx.fillStyle = 'rgba(111,231,255,' + (0.3 + v * 0.7) + ')';
+      ctx.fillRect(W * 0.15 + i * bw + 1, base - h / 2, bw - 2, h);
+    }
+  }
+
+  if (phase === 'live' && !micOn) {
+    // Ohne Mikrofon: sanftes Atmen statt Audio
+    lvl = 0.08 + 0.06 * Math.sin(now * 0.003);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// Wenn man per Kurzbefehl zur Seite zurückkehrt: Zustand auf live setzen und Mikrofon neu starten
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && phase === 'live') {
+    opened = true;
+    statusEl.textContent = 'Jarvis hört zu';
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (!micOn) startMic();
+  }
+});
 </script>
 </body>
 </html>
